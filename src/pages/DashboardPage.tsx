@@ -147,34 +147,34 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   return (
     <div className="space-y-5">
       {/* Row 1: 4 Vibrant Gradient KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-[1.12fr_1.12fr_1.12fr_0.84fr]">
         <KpiCard
           title="Total Pagu Anggaran"
           value={formatRupiah(summary.totalPagu)}
           subtext={`Induk ${formatCompactRupiah(summary.totalPaguInduk)} · ${summary.totalRekening} rekening`}
           accentTone="blue"
-          icon={<Wallet className="h-6 w-6" />}
+          icon={<Wallet className="h-5 w-5" />}
         />
         <KpiCard
           title="Total Realisasi SPJ"
           value={formatRupiah(summary.totalRealisasi)}
           subtext={`${summary.totalSubkegiatan} subkegiatan · ${summary.totalPrograms} program resmi`}
           accentTone="green"
-          icon={<TrendingUp className="h-6 w-6" />}
+          icon={<TrendingUp className="h-5 w-5" />}
         />
         <KpiCard
           title="Sisa Anggaran"
           value={formatRupiah(summary.totalSisa)}
           subtext="Pagu Anggaran Perubahan − Realisasi SPJ"
           accentTone="orange"
-          icon={<PieChartIcon className="h-6 w-6" />}
+          icon={<PieChartIcon className="h-5 w-5" />}
         />
         <KpiCard
           title="Persentase Realisasi"
           value={formatPercent(summary.persentaseRealisasi)}
           subtext="Capaian realisasi terhadap pagu aktif"
           accentTone="navy"
-          icon={<Target className="h-6 w-6" />}
+          icon={<Target className="h-5 w-5" />}
           progressPercent={summary.persentaseRealisasi}
         />
       </div>

@@ -31,7 +31,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl p-5 text-white shadow-md transition-transform duration-150 hover:-translate-y-0.5 ${GRADIENT_CLASSES[accentTone]}`}
+      className={`relative overflow-hidden rounded-2xl px-4 py-4 sm:px-4.5 sm:py-5 text-white shadow-md transition-transform duration-150 hover:-translate-y-0.5 ${GRADIENT_CLASSES[accentTone]}`}
     >
       {/* Subtle decorative bar chart motif in background */}
       <svg
@@ -46,13 +46,13 @@ export const KpiCard: React.FC<KpiCardProps> = ({
         <rect x="98" y="18" width="14" height="42" rx="3" fill="currentColor" />
       </svg>
 
-      <div className="relative z-10 flex items-center gap-3.5">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/18 text-white backdrop-blur-xs">
+      <div className="relative z-10 flex items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/18 text-white backdrop-blur-xs">
           {icon}
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium text-white/90 truncate">{title}</p>
-          <p className="mt-1 text-xl sm:text-2xl font-extrabold tracking-tight text-white tabular-nums break-words leading-tight">
+          <p className="mt-1 text-[18px] sm:text-[19px] xl:text-[17px] 2xl:text-[21px] font-extrabold tracking-tight text-white tabular-nums whitespace-nowrap leading-tight">
             {value}
           </p>
         </div>

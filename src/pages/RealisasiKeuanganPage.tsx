@@ -66,28 +66,28 @@ export const RealisasiKeuanganPage: React.FC<RealisasiKeuanganPageProps> = ({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">SPJ LS Gaji</div>
-          <div className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-base xl:text-lg font-bold text-slate-900 tabular-nums whitespace-nowrap">
             {formatRupiah(spjTotals.lsGaji)}
           </div>
           <div className="mt-1 text-xs text-slate-500">Belanja pegawai gaji &amp; tunjangan</div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">SPJ LS Barjas &amp; Modal</div>
-          <div className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-base xl:text-lg font-bold text-slate-900 tabular-nums whitespace-nowrap">
             {formatRupiah(spjTotals.lsBarjas)}
           </div>
           <div className="mt-1 text-xs text-slate-500">Belanja barang, jasa, dan modal</div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">SPJ UP / GU / TU</div>
-          <div className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-base xl:text-lg font-bold text-slate-900 tabular-nums whitespace-nowrap">
             {formatRupiah(spjTotals.upGuTu)}
           </div>
           <div className="mt-1 text-xs text-slate-500">Uang persediaan &amp; ganti uang</div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">Total Realisasi SPJ</div>
-          <div className="mt-1.5 text-lg font-bold text-blue-700 tabular-nums">
+          <div className="mt-1.5 text-base xl:text-lg font-bold text-blue-700 tabular-nums whitespace-nowrap">
             {formatRupiah(spjTotals.total)}
           </div>
           <div className="mt-1 text-xs text-slate-500 tabular-nums">

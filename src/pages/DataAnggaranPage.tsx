@@ -60,26 +60,26 @@ export const DataAnggaranPage: React.FC<DataAnggaranPageProps> = ({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">Pagu Induk (Awal)</div>
-          <div className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-base xl:text-lg font-bold text-slate-900 tabular-nums whitespace-nowrap">
             {formatRupiah(totals.induk)}
           </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">Pagu Pergeseran</div>
-          <div className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums">
+          <div className="mt-1.5 text-base xl:text-lg font-bold text-slate-900 tabular-nums whitespace-nowrap">
             {formatRupiah(totals.pergeseran)}
           </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">Pagu Perubahan (Aktif)</div>
-          <div className="mt-1.5 text-lg font-bold text-blue-700 tabular-nums">
+          <div className="mt-1.5 text-base xl:text-lg font-bold text-blue-700 tabular-nums whitespace-nowrap">
             {formatRupiah(totals.perubahan)}
           </div>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="text-xs font-medium text-slate-500">Selisih Induk → Perubahan</div>
           <div
-            className={`mt-1.5 text-lg font-bold tabular-nums ${
+            className={`mt-1.5 text-base xl:text-lg font-bold tabular-nums whitespace-nowrap ${
               selisihTotal >= 0 ? 'text-emerald-700' : 'text-red-700'
             }`}
           >
