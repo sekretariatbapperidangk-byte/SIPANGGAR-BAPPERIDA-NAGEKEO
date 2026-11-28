@@ -31,6 +31,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   defaultTahun: 2026,
   thresholds: {
     rendahMaxPercent: 50,
+    targetSerapanPercent: 75,
   },
   integration: {
     provider: 'browser-temp',
@@ -49,13 +50,14 @@ export interface NavMenuItem {
   label: string;
   section: 'UTAMA' | 'MONITORING' | 'DATA' | 'SISTEM';
   allowedRoles: UserRole[];
+  hidden?: boolean;
 }
 
 export const SIDEBAR_MENU_ITEMS: NavMenuItem[] = [
   { id: 'dashboard', label: 'Dashboard', section: 'UTAMA', allowedRoles: ['ADMIN', 'PIMPINAN'] },
   { id: 'data-anggaran', label: 'Data Anggaran', section: 'UTAMA', allowedRoles: ['ADMIN', 'PIMPINAN'] },
   { id: 'realisasi-keuangan', label: 'Realisasi Keuangan', section: 'UTAMA', allowedRoles: ['ADMIN', 'PIMPINAN'] },
-  { id: 'monitoring-triwulan', label: 'Monitoring Triwulan', section: 'MONITORING', allowedRoles: ['ADMIN', 'PIMPINAN'] },
+  { id: 'monitoring-triwulan', label: 'Monitoring Triwulan', section: 'MONITORING', allowedRoles: ['ADMIN', 'PIMPINAN'], hidden: true },
   { id: 'monitoring-subkegiatan', label: 'Monitoring Subkegiatan', section: 'MONITORING', allowedRoles: ['ADMIN', 'PIMPINAN'] },
   { id: 'master-data', label: 'Master Data', section: 'DATA', allowedRoles: ['ADMIN', 'PIMPINAN'] },
   { id: 'import-excel', label: 'Import Data Excel', section: 'DATA', allowedRoles: ['ADMIN'] },
@@ -72,8 +74,8 @@ export const INITIAL_DEMO_ACCOUNTS: UserAccount[] = [
   {
     id: 'usr-admin-01',
     username: 'admin.keuangan',
-    namaLengkap: 'Pengelola Keuangan SKPD',
-    jabatan: 'Admin / Bendahara Pengeluaran',
+    namaLengkap: 'Ernesta Bay Wea, SE',
+    jabatan: 'Admin Keuangan / Bendahara Pengeluaran',
     role: 'ADMIN',
     aktif: true,
   },
@@ -102,6 +104,12 @@ export const PERIODE_OPTIONS = [
   { value: 'TW2', label: 'Triwulan II (April–Juni)' },
   { value: 'TW3', label: 'Triwulan III (Juli–September)' },
   { value: 'TW4', label: 'Triwulan IV (Oktober–Desember)' },
+] as const;
+
+export const FASE_PAGU_OPTIONS = [
+  { value: 'PERUBAHAN', label: 'Perubahan' },
+  { value: 'PERGESERAN', label: 'Pergeseran' },
+  { value: 'INDUK', label: 'Induk' },
 ] as const;
 
 export const REPORT_TYPES = [

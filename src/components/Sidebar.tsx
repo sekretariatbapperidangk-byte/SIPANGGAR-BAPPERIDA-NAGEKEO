@@ -86,8 +86,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mobileOpen,
   onCloseMobile,
 }) => {
-  const visibleItems = SIDEBAR_MENU_ITEMS.filter((item) =>
-    item.allowedRoles.includes(currentUser.role)
+  const visibleItems = SIDEBAR_MENU_ITEMS.filter(
+    (item) => !item.hidden && item.allowedRoles.includes(currentUser.role)
   );
 
   const handleSelect = (id: NavPageId) => {

@@ -16,6 +16,8 @@ export type SubkegiatanStatus = 'BELUM_TEREALISASI' | 'RENDAH' | 'BAIK';
 
 export type PeriodMode = 'TAHUNAN' | 'TW1' | 'TW2' | 'TW3' | 'TW4';
 
+export type FasePagu = 'PERUBAHAN' | 'PERGESERAN' | 'INDUK';
+
 export type StorageProviderType = 'browser-temp' | 'gas-webhook' | 'rest-api';
 
 export interface UserAccount {
@@ -26,6 +28,51 @@ export interface UserAccount {
   nip?: string;
   role: UserRole;
   aktif: boolean;
+  hasPassword?: boolean;
+  createdAt?: string;
+  lastLoginAt?: string;
+}
+
+export type SecurityEventType =
+  | 'ADMIN_CLAIM'
+  | 'LOGIN_SUCCESS'
+  | 'LOGIN_FAILED'
+  | 'LOCKOUT_TRIGGERED'
+  | 'LOGOUT'
+  | 'PASSWORD_CHANGED'
+  | 'USER_CREATED'
+  | 'USER_UPDATED'
+  | 'SNAPSHOT_IMPORTED'
+  | 'SNAPSHOT_ACTIVATED'
+  | 'SNAPSHOT_DELETED'
+  | 'DATA_RESET'
+  | 'CONFIG_UPDATED'
+  | 'EXTERNAL_SYNC';
+
+export interface SecurityAuditEvent {
+  id: string;
+  timestamp: string;
+  eventType: SecurityEventType;
+  username: string;
+  ip: string;
+  status: 'BERHASIL' | 'DITOLAK';
+  detail: string;
+}
+
+export interface AuthStatusResponse {
+  needsInitialSetup: boolean;
+  envPasscodeConfigured: boolean;
+  instansi: string;
+}
+
+export interface BootstrapResponse {
+  user: UserAccount;
+  snapshots: Snapshot[];
+  history: ImportHistoryEntry[];
+  config: AppConfig;
+  accounts: UserAccount[];
+  securityLogs: SecurityAuditEvent[];
+  envPasscodeConfigured: boolean;
 }
 
 export interface BudgetRecord {
@@ -256,6 +303,7 @@ export interface ExcelSheetPreview {
 
 export interface ThresholdConfig {
   rendahMaxPercent: number; // default 50 => >0% and <50% is Rendah, >=50% is Baik
+  targetSerapanPercent?: number; // default 75 => Peringatan Sistem target per kegiatan
 }
 
 export interface BackendIntegrationConfig {

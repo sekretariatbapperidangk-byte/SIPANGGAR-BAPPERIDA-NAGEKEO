@@ -3,35 +3,35 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AccountModal } from './components/AccountModal';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
-import { SIDEBAR_MENU_ITEMS } from './config/appConfig';
+import { DEFAULT_APP_CONFIG, SIDEBAR_MENU_ITEMS } from './config/appConfig';
+import {
+  AuthSessionResponse,
+  clearAuthToken,
+  fetchAuthStatus,
+  fetchBootstrap,
+  logoutSession,
+  setUnauthorizedHandler,
+} from './services/authService';
 import { aggregateDashboardData } from './services/calculationService';
 import {
-  addAndActivateSnapshot,
-  deleteSnapshot,
-  loadAccounts,
-  loadActiveUserId,
-  loadAppConfig,
-  loadSnapshots,
-  resetSnapshotsToReference,
-  saveAccounts,
-  saveActiveUserId,
-  saveAppConfig,
-  setActiveSnapshot,
+  activateSnapshotApi,
+  commitSnapshotApi,
+  createUserApi,
+  deleteSnapshotApi,
+  resetSnapshotsApi,
+  saveConfigApi,
   syncSnapshotToExternalBackend,
+  updateUserApi,
 } from './services/dataService';
-import {
-  addImportHistoryEntry,
-  loadImportHistory,
-  resetImportHistoryToSeed,
-} from './services/importHistoryService';
 import { DashboardPage } from './pages/DashboardPage';
 import { DataAnggaranPage } from './pages/DataAnggaranPage';
 import { ImportExcelPage } from './pages/ImportExcelPage';
 import { LaporanPage } from './pages/LaporanPage';
+import { LoginPage } from './pages/LoginPage';
 import { MasterDataPage } from './pages/MasterDataPage';
 import { MonitoringSubkegiatanPage } from './pages/MonitoringSubkegiatanPage';
 import { MonitoringTriwulanPage } from './pages/MonitoringTriwulanPage';
@@ -40,52 +40,159 @@ import { RealisasiKeuanganPage } from './pages/RealisasiKeuanganPage';
 import { RiwayatPembaruanPage } from './pages/RiwayatPembaruanPage';
 import {
   AppConfig,
+  AuthStatusResponse,
+  FasePagu,
   ImportHistoryEntry,
   NavPageId,
   PeriodMode,
+  SecurityAuditEvent,
   Snapshot,
   UserAccount,
+  UserRole,
 } from './types/budget';
 
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 menit tanpa aktivitas
+
 export default function App() {
-  const [snapshots, setSnapshots] = useState<Snapshot[]>(() => loadSnapshots());
-  const [history, setHistory] = useState<ImportHistoryEntry[]>(() => loadImportHistory());
-  const [config, setConfig] = useState<AppConfig>(() => loadAppConfig());
-  const [accounts, setAccounts] = useState<UserAccount[]>(() => loadAccounts());
-  const [activeUserId, setActiveUserId] = useState<string>(() => loadActiveUserId());
+  const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [bootstrapLoading, setBootstrapLoading] = useState(false);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [envPasscodeConfigured, setEnvPasscodeConfigured] = useState(false);
+
+  const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
+  const [history, setHistory] = useState<ImportHistoryEntry[]>([]);
+  const [config, setConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
+  const [accounts, setAccounts] = useState<UserAccount[]>([]);
+  const [securityLogs, setSecurityLogs] = useState<SecurityAuditEvent[]>([]);
 
   const [activePage, setActivePage] = useState<NavPageId>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [peringatanOpen, setPeringatanOpen] = useState(true);
+
+  const [selectedYear, setSelectedYear] = useState<number>(DEFAULT_APP_CONFIG.defaultTahun);
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodMode>('TAHUNAN');
+  const [selectedFasePagu, setSelectedFasePagu] = useState<FasePagu>('PERUBAHAN');
+  const [selectedProgramKode, setSelectedProgramKode] = useState<string>('ALL');
+  const [selectedSumberDana, setSelectedSumberDana] = useState<string>('ALL');
+
+  const clearSensitiveSessionState = useCallback((notice?: string) => {
+    clearAuthToken();
+    setCurrentUser(null);
+    setSnapshots([]);
+    setHistory([]);
+    setAccounts([]);
+    setSecurityLogs([]);
+    setConfig(DEFAULT_APP_CONFIG);
+    setAccountModalOpen(false);
+    setMobileMenuOpen(false);
+    setActivePage('dashboard');
+    if (notice) {
+      setSessionNotice(notice);
+    }
+  }, []);
+
+  const refreshAuthStatus = useCallback(async () => {
+    try {
+      const status = await fetchAuthStatus();
+      setAuthStatus(status);
+    } catch {
+      setAuthStatus({
+        needsInitialSetup: false,
+        envPasscodeConfigured: false,
+        instansi: DEFAULT_APP_CONFIG.instansi,
+      });
+    } finally {
+      setAuthChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler((reason) => {
+      clearSensitiveSessionState(
+        reason || 'Sesi Anda telah berakhir. Silakan masuk kembali.'
+      );
+      void refreshAuthStatus();
+    });
+    void refreshAuthStatus();
+    return () => setUnauthorizedHandler(null);
+  }, [clearSensitiveSessionState, refreshAuthStatus]);
+
+  const loadAuthenticatedWorkspace = useCallback(async () => {
+    setBootstrapLoading(true);
+    try {
+      const data = await fetchBootstrap();
+      setCurrentUser(data.user);
+      setSnapshots(data.snapshots);
+      setHistory(data.history);
+      setConfig(data.config);
+      setAccounts(data.accounts);
+      setSecurityLogs(data.securityLogs);
+      setEnvPasscodeConfigured(data.envPasscodeConfigured);
+
+      const yrs = Array.from(new Set(data.snapshots.map((s) => s.tahun))).sort((a, b) => b - a);
+      setSelectedYear(yrs[0] ?? data.config.defaultTahun);
+    } finally {
+      setBootstrapLoading(false);
+    }
+  }, []);
+
+  const handleAuthenticated = async (session: AuthSessionResponse) => {
+    setSessionNotice(null);
+    setCurrentUser(session.user);
+    setAuthStatus((prev) =>
+      prev ? { ...prev, needsInitialSetup: false } : prev
+    );
+    await loadAuthenticatedWorkspace();
+  };
+
+  const handleLogout = useCallback(
+    async (notice?: string) => {
+      await logoutSession();
+      clearSensitiveSessionState(notice);
+      await refreshAuthStatus();
+    },
+    [clearSensitiveSessionState, refreshAuthStatus]
+  );
+
+  // Idle auto-logout (30 minutes of inactivity)
+  useEffect(() => {
+    if (!currentUser) return;
+    let timerId = window.setTimeout(() => {
+      void handleLogout('Sesi ditutup otomatis karena tidak ada aktivitas selama 30 menit.');
+    }, IDLE_TIMEOUT_MS);
+
+    const resetIdleTimer = () => {
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        void handleLogout('Sesi ditutup otomatis karena tidak ada aktivitas selama 30 menit.');
+      }, IDLE_TIMEOUT_MS);
+    };
+
+    const events: Array<keyof WindowEventMap> = ['mousemove', 'keydown', 'click', 'scroll'];
+    events.forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }));
+
+    return () => {
+      window.clearTimeout(timerId);
+      events.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
+    };
+  }, [currentUser, handleLogout]);
+
+  // Enforce role-based access guard & hidden menu guard
+  useEffect(() => {
+    if (!currentUser) return;
+    const menuItem = SIDEBAR_MENU_ITEMS.find((item) => item.id === activePage);
+    if (!menuItem || menuItem.hidden || !menuItem.allowedRoles.includes(currentUser.role)) {
+      setActivePage('dashboard');
+    }
+  }, [currentUser, activePage]);
 
   const availableYears = useMemo(() => {
     const yrs = Array.from(new Set(snapshots.map((s) => s.tahun))).sort((a, b) => b - a);
     return yrs.length > 0 ? yrs : [config.defaultTahun];
   }, [snapshots, config.defaultTahun]);
-
-  const [selectedYear, setSelectedYear] = useState<number>(() => {
-    const yrs = Array.from(new Set(loadSnapshots().map((s) => s.tahun))).sort((a, b) => b - a);
-    return yrs[0] ?? loadAppConfig().defaultTahun;
-  });
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodMode>('TAHUNAN');
-  const [selectedProgramKode, setSelectedProgramKode] = useState<string>('ALL');
-  const [selectedSumberDana, setSelectedSumberDana] = useState<string>('ALL');
-
-  const currentUser = useMemo<UserAccount>(() => {
-    return (
-      accounts.find((a) => a.id === activeUserId && a.aktif) ??
-      accounts.find((a) => a.aktif) ??
-      accounts[0]
-    );
-  }, [accounts, activeUserId]);
-
-  // Enforce role-based access guard if user switches from ADMIN to PIMPINAN
-  useEffect(() => {
-    const allowed = SIDEBAR_MENU_ITEMS.find((item) => item.id === activePage)?.allowedRoles;
-    if (allowed && !allowed.includes(currentUser.role)) {
-      setActivePage('dashboard');
-    }
-  }, [currentUser.role, activePage]);
 
   const snapshotsForYear = useMemo(
     () => snapshots.filter((s) => s.tahun === selectedYear),
@@ -94,9 +201,9 @@ export default function App() {
 
   const activeSnapshot = useMemo(() => {
     if (selectedPeriod !== 'TAHUNAN') {
-      const quarterMatch = snapshotsForYear.find(
-        (s) => s.triwulan === selectedPeriod && s.isActive
-      ) ?? snapshotsForYear.find((s) => s.triwulan === selectedPeriod);
+      const quarterMatch =
+        snapshotsForYear.find((s) => s.triwulan === selectedPeriod && s.isActive) ??
+        snapshotsForYear.find((s) => s.triwulan === selectedPeriod);
       if (quarterMatch) return quarterMatch;
     }
     return snapshotsForYear.find((s) => s.isActive) ?? snapshotsForYear[0] ?? null;
@@ -116,6 +223,7 @@ export default function App() {
         programKode: selectedProgramKode,
         sumberDana: selectedSumberDana,
         periodMode: selectedPeriod,
+        fasePagu: selectedFasePagu,
       }),
     [
       activeSnapshot,
@@ -124,28 +232,51 @@ export default function App() {
       selectedProgramKode,
       selectedSumberDana,
       selectedPeriod,
+      selectedFasePagu,
     ]
+  );
+
+  const targetSerapanPercent = config.thresholds.targetSerapanPercent ?? 75;
+  const belowTargetCount = useMemo(
+    () =>
+      summary.kegiatan.filter(
+        (k) => k.paguAnggaran > 0 && k.persentaseRealisasi < targetSerapanPercent
+      ).length,
+    [summary.kegiatan, targetSerapanPercent]
   );
 
   const pageTitle = useMemo(() => {
     return SIDEBAR_MENU_ITEMS.find((m) => m.id === activePage)?.label ?? 'Dashboard';
   }, [activePage]);
 
-  const handleSelectUser = (userId: string) => {
-    setActiveUserId(userId);
-    saveActiveUserId(userId);
+  const handleClickPeringatan = () => {
+    setActivePage('dashboard');
+    setPeringatanOpen(true);
+    setTimeout(() => {
+      document.getElementById('peringatan-sistem')?.scrollIntoView({ behavior: 'smooth' });
+    }, 60);
+  };
+
+  const refreshAdminAuditQuietly = async () => {
+    if (currentUser?.role !== 'ADMIN') return;
+    try {
+      const boot = await fetchBootstrap();
+      setSecurityLogs(boot.securityLogs);
+    } catch {
+      // Ignore quiet refresh error
+    }
   };
 
   const handleCommitSnapshot = async (
     newSnapshot: Snapshot,
     historyEntry: ImportHistoryEntry
   ): Promise<{ syncMessage?: string }> => {
-    const nextSnapshots = addAndActivateSnapshot(newSnapshot);
-    const nextHistory = addImportHistoryEntry(historyEntry);
-    setSnapshots(nextSnapshots);
-    setHistory(nextHistory);
+    const res = await commitSnapshotApi(newSnapshot, historyEntry);
+    setSnapshots(res.snapshots);
+    setHistory(res.history);
     setSelectedYear(newSnapshot.tahun);
     setSelectedPeriod('TAHUNAN');
+    void refreshAdminAuditQuietly();
 
     if (config.integration.autoSyncOnImport && config.integration.provider !== 'browser-temp') {
       const syncRes = await syncSnapshotToExternalBackend(newSnapshot, config);
@@ -153,43 +284,101 @@ export default function App() {
     }
 
     return {
-      syncMessage:
-        'Data aktif disimpan sementara di penyimpanan lokal browser (localStorage).',
+      syncMessage: 'Snapshot terbaru berhasil disimpan pada server SIPANGGAR terproteksi.',
     };
   };
 
-  const handleActivateSnapshot = (snapshotId: string) => {
-    const next = setActiveSnapshot(snapshotId);
-    setSnapshots(next);
-    const target = next.find((s) => s.id === snapshotId);
+  const handleActivateSnapshot = async (snapshotId: string) => {
+    const res = await activateSnapshotApi(snapshotId);
+    setSnapshots(res.snapshots);
+    const target = res.snapshots.find((s) => s.id === snapshotId);
     if (target) setSelectedYear(target.tahun);
+    void refreshAdminAuditQuietly();
   };
 
-  const handleDeleteSnapshot = (snapshotId: string) => {
-    const next = deleteSnapshot(snapshotId);
-    setSnapshots(next);
+  const handleDeleteSnapshot = async (snapshotId: string) => {
+    const res = await deleteSnapshotApi(snapshotId);
+    setSnapshots(res.snapshots);
+    void refreshAdminAuditQuietly();
   };
 
-  const handleResetReference = () => {
-    const nextSnaps = resetSnapshotsToReference();
-    const nextHist = resetImportHistoryToSeed();
-    setSnapshots(nextSnaps);
-    setHistory(nextHist);
-    setSelectedYear(nextSnaps[0].tahun);
+  const handleResetReference = async () => {
+    const res = await resetSnapshotsApi();
+    setSnapshots(res.snapshots);
+    setHistory(res.history);
+    if (res.snapshots[0]) {
+      setSelectedYear(res.snapshots[0].tahun);
+    }
     setSelectedPeriod('TAHUNAN');
+    setSelectedFasePagu('PERUBAHAN');
     setSelectedProgramKode('ALL');
     setSelectedSumberDana('ALL');
+    void refreshAdminAuditQuietly();
   };
 
-  const handleSaveConfig = (next: AppConfig) => {
-    const saved = saveAppConfig(next);
-    setConfig(saved);
+  const handleSaveConfig = async (next: AppConfig) => {
+    const res = await saveConfigApi(next);
+    setConfig(res.config);
+    void refreshAdminAuditQuietly();
   };
 
-  const handleSaveAccounts = (next: UserAccount[]) => {
-    saveAccounts(next);
-    setAccounts(next);
+  const handleCreateUser = async (payload: {
+    username: string;
+    namaLengkap: string;
+    jabatan: string;
+    nip?: string;
+    role: UserRole;
+    password: string;
+  }) => {
+    const res = await createUserApi(payload);
+    setAccounts(res.accounts);
+    void refreshAdminAuditQuietly();
   };
+
+  const handleUpdateUser = async (
+    userId: string,
+    payload: { aktif?: boolean; newPassword?: string }
+  ) => {
+    const res = await updateUserApi(userId, payload);
+    setAccounts(res.accounts);
+    void refreshAdminAuditQuietly();
+  };
+
+  // Loading gate while verifying auth status
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#EEF3F9] flex flex-col items-center justify-center p-6 text-slate-700">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-blue-200 border-t-[#0F52B8]" />
+        <p className="mt-4 text-xs font-semibold text-slate-600">
+          Memeriksa status keamanan SIPANGGAR...
+        </p>
+      </div>
+    );
+  }
+
+  // Unauthenticated gate -> strictly show LoginPage (zero dashboard data rendered)
+  if (!currentUser) {
+    return (
+      <LoginPage
+        needsInitialSetup={Boolean(authStatus?.needsInitialSetup)}
+        instansiName={authStatus?.instansi || DEFAULT_APP_CONFIG.instansi}
+        sessionNotice={sessionNotice}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
+  }
+
+  // Loading workspace after login
+  if (bootstrapLoading && snapshots.length === 0) {
+    return (
+      <div className="min-h-screen bg-[#EEF3F9] flex flex-col items-center justify-center p-6 text-slate-700">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-blue-200 border-t-[#0F52B8]" />
+        <p className="mt-4 text-xs font-semibold text-slate-600">
+          Memuat data anggaran dan realisasi terautentikasi...
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#EEF3F9] text-slate-900">
@@ -207,15 +396,16 @@ export default function App() {
         <TopHeader
           activePage={activePage}
           pageTitle={pageTitle}
-          instansiName={config.instansi}
-          appName={config.namaAplikasi}
           availableYears={availableYears}
           selectedYear={selectedYear}
           onChangeYear={setSelectedYear}
-          selectedPeriod={selectedPeriod}
-          onChangePeriod={setSelectedPeriod}
+          selectedFasePagu={selectedFasePagu}
+          onChangeFasePagu={setSelectedFasePagu}
+          belowTargetCount={belowTargetCount}
+          onClickPeringatan={handleClickPeringatan}
           currentUser={currentUser}
           onOpenAccountModal={() => setAccountModalOpen(true)}
+          onLogout={() => void handleLogout('Anda telah keluar dari sesi SIPANGGAR.')}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
@@ -228,11 +418,18 @@ export default function App() {
                 history={history}
                 config={config}
                 userRole={currentUser.role}
+                selectedFasePagu={selectedFasePagu}
+                selectedPeriod={selectedPeriod}
+                onChangePeriod={setSelectedPeriod}
                 selectedProgramKode={selectedProgramKode}
                 onChangeProgramKode={setSelectedProgramKode}
                 selectedSumberDana={selectedSumberDana}
                 onChangeSumberDana={setSelectedSumberDana}
                 sumberDanaOptions={sumberDanaOptions}
+                peringatanOpen={peringatanOpen}
+                onTogglePeringatan={(open) =>
+                  setPeringatanOpen((prev) => (open !== undefined ? open : !prev))
+                }
                 onNavigate={setActivePage}
               />
             )}
@@ -304,9 +501,9 @@ export default function App() {
                 snapshots={snapshots}
                 history={history}
                 userRole={currentUser.role}
-                onActivateSnapshot={handleActivateSnapshot}
-                onDeleteSnapshot={handleDeleteSnapshot}
-                onResetReference={handleResetReference}
+                onActivateSnapshot={(id) => void handleActivateSnapshot(id)}
+                onDeleteSnapshot={(id) => void handleDeleteSnapshot(id)}
+                onResetReference={() => void handleResetReference()}
               />
             )}
 
@@ -315,7 +512,11 @@ export default function App() {
                 config={config}
                 onSaveConfig={handleSaveConfig}
                 accounts={accounts}
-                onSaveAccounts={handleSaveAccounts}
+                currentUserId={currentUser.id}
+                envPasscodeConfigured={envPasscodeConfigured}
+                onCreateUser={handleCreateUser}
+                onUpdateUser={handleUpdateUser}
+                securityLogs={securityLogs}
                 activeSnapshot={activeSnapshot}
               />
             )}
@@ -323,13 +524,13 @@ export default function App() {
         </main>
 
         <footer className="border-t border-slate-200 bg-white px-6 py-3.5 text-xs text-slate-500 print:hidden">
-          <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-2">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
             <span>
               SIPANGGAR — {config.kepanjanganAplikasi} · {config.instansi}
             </span>
             <span>
               {config.integration.provider === 'browser-temp'
-                ? 'Mode Pratinjau Lokal (Penyimpanan Sementara Browser)'
+                ? 'Sesi Terautentikasi · Penyimpanan Server Terproteksi'
                 : `Sinkronisasi Eksternal: ${config.integration.provider}`}
             </span>
           </div>
@@ -338,9 +539,9 @@ export default function App() {
 
       <AccountModal
         open={accountModalOpen}
-        accounts={accounts}
         currentUser={currentUser}
-        onSelectUser={handleSelectUser}
+        envPasscodeConfigured={envPasscodeConfigured}
+        onLogout={() => void handleLogout('Anda telah keluar dari sesi SIPANGGAR.')}
         onClose={() => setAccountModalOpen(false)}
       />
     </div>

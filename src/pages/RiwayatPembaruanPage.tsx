@@ -118,7 +118,7 @@ export const RiwayatPembaruanPage: React.FC<RiwayatPembaruanPageProps> = ({
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>Aktif</span>
                         </span>
-                      ) : (
+                      ) : userRole === 'ADMIN' ? (
                         <button
                           type="button"
                           onClick={() => onActivateSnapshot(snap.id)}
@@ -126,6 +126,8 @@ export const RiwayatPembaruanPage: React.FC<RiwayatPembaruanPageProps> = ({
                         >
                           Aktifkan
                         </button>
+                      ) : (
+                        <span className="text-xs text-slate-400">Arsip</span>
                       )}
                       {userRole === 'ADMIN' && !snap.isReferenceSeed && (
                         <button

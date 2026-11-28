@@ -2,6 +2,7 @@ import { OFFICIAL_PROGRAMS } from '../config/appConfig';
 import {
   BudgetRecord,
   DashboardSummary,
+  FasePagu,
   KegiatanSummary,
   PeriodMode,
   ProgramSummary,
@@ -315,6 +316,13 @@ export interface DashboardFilterOptions {
   programKode?: string;
   sumberDana?: string;
   periodMode?: PeriodMode;
+  fasePagu?: FasePagu;
+}
+
+function getPaguByFase(rec: BudgetRecord, fase: FasePagu = 'PERUBAHAN'): number {
+  if (fase === 'INDUK') return rec.paguInduk;
+  if (fase === 'PERGESERAN') return rec.paguPergeseran;
+  return rec.paguPerubahan;
 }
 
 export function aggregateDashboardData(
@@ -323,6 +331,7 @@ export function aggregateDashboardData(
   thresholds: ThresholdConfig,
   filters: DashboardFilterOptions = {}
 ): DashboardSummary {
+  const fasePagu: FasePagu = filters.fasePagu ?? 'PERUBAHAN';
   const allRecords = activeSnapshot?.records ?? [];
   const filteredRecords = allRecords.filter((rec) => {
     if (filters.programKode && filters.programKode !== 'ALL' && rec.programKode !== filters.programKode) {
@@ -362,7 +371,7 @@ export function aggregateDashboardData(
     }
     existing.paguInduk += rec.paguInduk;
     existing.paguPergeseran += rec.paguPergeseran;
-    existing.paguAnggaran += rec.paguPerubahan;
+    existing.paguAnggaran += getPaguByFase(rec, fasePagu);
     existing.totalRealisasi += rec.totalRealisasi;
     existing.jumlahRekening += 1;
     if (!existing.sumberDanaList.includes(rec.sumberDana)) {
@@ -488,7 +497,7 @@ export function aggregateDashboardData(
       };
       sdMap.set(key, sd);
     }
-    sd.paguAnggaran += rec.paguPerubahan;
+    sd.paguAnggaran += getPaguByFase(rec, fasePagu);
     sd.totalRealisasi += rec.totalRealisasi;
     sd.jumlahRekening += 1;
   }
@@ -504,7 +513,7 @@ export function aggregateDashboardData(
 
   const totalPaguInduk = filteredRecords.reduce((acc, r) => acc + r.paguInduk, 0);
   const totalPaguPergeseran = filteredRecords.reduce((acc, r) => acc + r.paguPergeseran, 0);
-  const totalPagu = filteredRecords.reduce((acc, r) => acc + r.paguPerubahan, 0);
+  const totalPagu = filteredRecords.reduce((acc, r) => acc + getPaguByFase(r, fasePagu), 0);
   const totalRealisasi = filteredRecords.reduce((acc, r) => acc + r.totalRealisasi, 0);
   const totalSisa = totalPagu - totalRealisasi;
   const persentaseRealisasi = totalPagu > 0 ? (totalRealisasi / totalPagu) * 100 : 0;
