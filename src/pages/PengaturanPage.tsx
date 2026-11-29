@@ -491,7 +491,10 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({
       </form>
 
       {/* Server-Backed User Access Management */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+      <section
+        id="manajemen-akun"
+        className="rounded-xl border border-slate-200 bg-white p-5 space-y-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-900">
@@ -674,7 +677,11 @@ export const PengaturanPage: React.FC<PengaturanPageProps> = ({
                                 setResetTargetId(isResetting ? null : acc.id);
                                 setResetPasswordValue('');
                               }}
-                              className="inline-flex items-center gap-1 rounded border border-slate-200 px-2.5 py-1 text-xs font-semibold text-[#0F52B8] hover:bg-blue-50"
+                              className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-semibold ${
+                                acc.hasPassword
+                                  ? 'border-slate-200 text-[#0F52B8] hover:bg-blue-50'
+                                  : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                              }`}
                             >
                               <KeyRound className="h-3 w-3" />
                               <span>{acc.hasPassword ? 'Reset Sandi' : 'Setel Sandi'}</span>

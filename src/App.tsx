@@ -411,6 +411,37 @@ export default function App() {
 
         <main className="flex-1 px-4 py-5 sm:px-6">
           <div className="mx-auto max-w-[1440px]">
+            {currentUser.role === 'ADMIN' &&
+              activePage !== 'pengaturan' &&
+              accounts.some(
+                (acc) =>
+                  acc.aktif &&
+                  !acc.hasPassword &&
+                  !(envPasscodeConfigured && acc.id === 'usr-admin-01')
+              ) && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+                  <div>
+                    <span className="font-bold">Perhatian Keamanan:</span> Akun Pimpinan (
+                    <code className="font-mono font-semibold">kepala.bapperida</code>) belum
+                    memiliki kata sandi sehingga belum bisa digunakan untuk login.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePage('pengaturan');
+                      setTimeout(() => {
+                        document
+                          .getElementById('manajemen-akun')
+                          ?.scrollIntoView({ behavior: 'smooth' });
+                      }, 80);
+                    }}
+                    className="rounded-lg bg-amber-800 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-amber-900 whitespace-nowrap"
+                  >
+                    Setel Sandi Pimpinan Sekarang &rarr;
+                  </button>
+                </div>
+              )}
+
             {activePage === 'dashboard' && (
               <DashboardPage
                 summary={summary}

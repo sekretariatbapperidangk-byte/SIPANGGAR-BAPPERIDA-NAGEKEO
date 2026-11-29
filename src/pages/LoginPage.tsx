@@ -414,9 +414,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </form>
 
               <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[11px] text-slate-600 leading-relaxed">
-                Akun akses resmi dikelola oleh Administrator Keuangan BAPPERIDA. Hubungi
-                Administrator apabila akun Pimpinan atau staf belum diaktifkan atau memerlukan
-                reset kata sandi.
+                Akun akses resmi dikelola oleh Administrator Keuangan BAPPERIDA. Untuk masuk sebagai
+                Pimpinan (<code className="font-mono font-semibold text-slate-800">kepala.bapperida</code>),
+                Administrator Keuangan (<code className="font-mono font-semibold text-slate-800">admin.keuangan</code>)
+                harus masuk terlebih dahulu dan menetapkan kata sandi Pimpinan melalui menu{' '}
+                <strong>Pengaturan &rarr; Manajemen Akun</strong>.
               </div>
             </div>
           )}
