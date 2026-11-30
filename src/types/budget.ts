@@ -22,6 +22,9 @@ export type StorageProviderType = 'browser-temp' | 'gas-webhook' | 'rest-api';
 
 export interface UserAccount {
   id: string;
+  uid?: string;
+  boundUid?: string;
+  email?: string;
   username: string;
   namaLengkap: string;
   jabatan: string;
@@ -37,6 +40,7 @@ export type SecurityEventType =
   | 'ADMIN_CLAIM'
   | 'LOGIN_SUCCESS'
   | 'LOGIN_FAILED'
+  | 'ACCESS_DENIED'
   | 'LOCKOUT_TRIGGERED'
   | 'LOGOUT'
   | 'PASSWORD_CHANGED'

@@ -1,105 +1,58 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
-  Check,
-  Eye,
-  EyeOff,
-  KeyRound,
   Lock,
+  LogIn,
   ShieldCheck,
-  UserRound,
 } from 'lucide-react';
 import {
-  ApiError,
-  AuthSessionResponse,
-  claimInitialAdmin,
-  loginWithCredentials,
-  validatePasswordClientPolicy,
+  AccessDeniedError,
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  signInWithGooglePopup,
 } from '../services/authService';
+import { UserAccount } from '../types/budget';
 
 interface LoginPageProps {
-  needsInitialSetup: boolean;
   instansiName: string;
   sessionNotice?: string | null;
-  onAuthenticated: (session: AuthSessionResponse) => void;
+  authError?: string | null;
+  onAuthenticated: (user: UserAccount) => Promise<void>;
+  onStartPopupSignIn?: () => void;
+  onEndPopupSignIn?: () => void;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({
-  needsInitialSetup,
   instansiName,
   sessionNotice,
+  authError,
   onAuthenticated,
+  onStartPopupSignIn,
+  onEndPopupSignIn,
 }) => {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [lockoutSeconds, setLockoutSeconds] = useState<number>(0);
+  const [localError, setLocalError] = useState<string | null>(null);
 
-  const policy = useMemo(() => validatePasswordClientPolicy(password), [password]);
+  const displayedError = localError || authError || null;
 
-  useEffect(() => {
-    if (lockoutSeconds <= 0) return;
-    const timer = window.setInterval(() => {
-      setLockoutSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [lockoutSeconds]);
-
-  const handleClaimSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-
-    if (!policy.valid) {
-      setErrorMsg('Kata sandi belum memenuhi seluruh kriteria keamanan minimum.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setErrorMsg('Konfirmasi kata sandi tidak cocok.');
-      return;
-    }
-
+  const handleGoogleLogin = async () => {
+    setLocalError(null);
     setSubmitting(true);
+    onStartPopupSignIn?.();
     try {
-      const session = await claimInitialAdmin(password);
-      onAuthenticated(session);
+      const user = await signInWithGooglePopup();
+      await onAuthenticated(user);
     } catch (err) {
-      if (err instanceof ApiError) {
-        setErrorMsg(err.message);
+      if (err instanceof AccessDeniedError) {
+        setLocalError(err.message);
       } else {
-        setErrorMsg('Gagal mengaktifkan kredensial administrator awal.');
+        setLocalError(
+          err instanceof Error
+            ? err.message
+            : 'Terjadi kendala saat memverifikasi akun Google Anda.'
+        );
       }
     } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-
-    if (!username.trim() || !password) {
-      setErrorMsg('Masukkan nama pengguna dan kata sandi terlebih dahulu.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const session = await loginWithCredentials(username.trim(), password);
-      onAuthenticated(session);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setErrorMsg(err.message);
-        if (err.status === 429 && err.retryAfterSeconds) {
-          setLockoutSeconds(err.retryAfterSeconds);
-        }
-      } else {
-        setErrorMsg('Terjadi gangguan koneksi saat memverifikasi akun.');
-      }
-    } finally {
+      onEndPopupSignIn?.();
       setSubmitting(false);
     }
   };
@@ -144,9 +97,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <span>Akses Terbatas &amp; Terlindungi</span>
               </div>
               <ul className="space-y-1.5 text-[11px] text-blue-100/85 leading-relaxed">
-                <li>• Verifikasi sesi server dengan token bertanda tangan kriptografis.</li>
-                <li>• Pembatasan akses berbasis peran (Admin Keuangan &amp; Pimpinan).</li>
-                <li>• Penguncian otomatis 5 menit setelah 5x percobaan login gagal.</li>
+                <li>• Otentikasi resmi Google Sign-In terverifikasi (Firebase Authentication).</li>
+                <li>• Daftar akses email resmi (allowlist) &amp; aturan keamanan database ketat.</li>
+                <li>• Pembatasan akses berbasis peran (Admin Keuangan &amp; Pimpinan read-only).</li>
                 <li>• Penutupan sesi otomatis setelah 30 menit tanpa aktivitas.</li>
               </ul>
             </div>
@@ -159,269 +112,73 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </div>
         </aside>
 
-        {/* Right: Authentication Form */}
+        {/* Right: Google Sign-In Authentication */}
         <section className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-center">
-          {sessionNotice && (
-            <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-              <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
-              <span>{sessionNotice}</span>
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-lg bg-slate-100 border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
+              <Lock className="h-3.5 w-3.5 text-[#1565D8]" />
+              <span>Otentikasi Resmi Pengguna</span>
             </div>
-          )}
 
-          {needsInitialSetup ? (
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-lg bg-blue-50 border border-blue-200 px-3 py-1 text-xs font-bold text-[#1565D8]">
-                <KeyRound className="h-3.5 w-3.5" />
-                <span>Aktivasi Keamanan Awal</span>
+            <h1 className="mt-3 text-2xl font-extrabold text-[#0A2558]">
+              Masuk ke Dashboard SIPANGGAR
+            </h1>
+            <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Gunakan akun Google resmi yang telah terdaftar pada daftar akses BAPPERIDA
+              Kabupaten Nagekeo untuk memantau anggaran dan realisasi keuangan.
+            </p>
+
+            {sessionNotice && (
+              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                <span>{sessionNotice}</span>
               </div>
+            )}
 
-              <h1 className="mt-3 text-2xl font-extrabold text-[#0A2558]">
-                Buat Kata Sandi Administrator Utama
-              </h1>
-              <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Sistem SIPANGGAR belum memiliki kata sandi aktif. Tetapkan kata sandi kuat untuk
-                akun <strong className="text-slate-900">admin.keuangan</strong> (Ernesta Bay Wea,
-                SE) guna mengunci akses sistem sebelum digunakan.
+            {displayedError && (
+              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 leading-relaxed">
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+                <span>{displayedError}</span>
+              </div>
+            )}
+
+            <div className="mt-6">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleGoogleLogin}
+                className="w-full inline-flex items-center justify-center gap-3 rounded-xl bg-[#0F52B8] px-5 py-3.5 text-sm font-bold text-white shadow-sm hover:bg-[#0A3D8F] disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-[#0F52B8] font-extrabold text-xs">
+                  G
+                </span>
+                <span>
+                  {submitting
+                    ? 'Memverifikasi Akun Google...'
+                    : 'Masuk dengan Akun Google Resmi'}
+                </span>
+                <LogIn className="h-4 w-4 opacity-90" />
+              </button>
+            </div>
+
+            <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-xs text-slate-600 space-y-2 leading-relaxed">
+              <div className="font-bold text-slate-800">Panduan Akses Peran Pengguna:</div>
+              <p>
+                • <strong className="text-slate-900">Admin Keuangan:</strong> Masuk menggunakan
+                email administrator utama (
+                <code className="font-mono text-[11px] font-semibold text-slate-800">
+                  {BOOTSTRAPPED_ADMIN_EMAIL}
+                </code>
+                ) untuk mengelola data anggaran, unggah Excel, dan mendaftarkan email pengguna lain.
               </p>
-
-              <form onSubmit={handleClaimSubmit} className="mt-6 space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Akun Administrator
-                  </label>
-                  <div className="mt-1 flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-700">
-                    <UserRound className="h-4 w-4 text-slate-500" />
-                    <span>admin.keuangan — Ernesta Bay Wea, SE</span>
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="claim-password"
-                    className="block text-xs font-semibold text-slate-700"
-                  >
-                    Kata Sandi Baru Administrator
-                  </label>
-                  <div className="relative mt-1">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="claim-password"
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      autoComplete="new-password"
-                      required
-                      placeholder="Minimal 10 karakter kombinasi kuat"
-                      className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-11 py-2.5 text-sm text-slate-900 focus:border-[#1565D8] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                    >
-                      {showPassword ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Live Password Strength Checklist */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
-                  <div className="text-[11px] font-bold text-slate-700 mb-2">
-                    Kriteria Kata Sandi Kuat:
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {policy.checks.map((item) => (
-                      <div
-                        key={item.id}
-                        className={`flex items-center gap-1.5 text-xs ${
-                          item.passed ? 'text-emerald-700 font-medium' : 'text-slate-500'
-                        }`}
-                      >
-                        <span
-                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
-                            item.passed
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-slate-200 text-slate-400'
-                          }`}
-                        >
-                          <Check className="h-2.5 w-2.5" />
-                        </span>
-                        <span>{item.label}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="claim-confirm"
-                    className="block text-xs font-semibold text-slate-700"
-                  >
-                    Konfirmasi Kata Sandi
-                  </label>
-                  <div className="relative mt-1">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="claim-confirm"
-                      type={showConfirm ? 'text' : 'password'}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      autoComplete="new-password"
-                      required
-                      placeholder="Ulangi kata sandi administrator"
-                      className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-11 py-2.5 text-sm text-slate-900 focus:border-[#1565D8] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirm((v) => !v)}
-                      aria-label={
-                        showConfirm ? 'Sembunyikan konfirmasi' : 'Tampilkan konfirmasi'
-                      }
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                    >
-                      {showConfirm ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {errorMsg && (
-                  <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
-                    <span>{errorMsg}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F52B8] px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-[#0A3D8F] disabled:opacity-60 transition-colors"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  <span>
-                    {submitting
-                      ? 'Mengenkripsi & Mengaktifkan...'
-                      : 'Aktifkan Keamanan & Masuk ke Dashboard'}
-                  </span>
-                </button>
-              </form>
-            </div>
-          ) : (
-            <div>
-              <div className="inline-flex items-center gap-2 rounded-lg bg-slate-100 border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
-                <Lock className="h-3.5 w-3.5 text-[#1565D8]" />
-                <span>Otentikasi Resmi Pengguna</span>
-              </div>
-
-              <h1 className="mt-3 text-2xl font-extrabold text-[#0A2558]">
-                Masuk ke Dashboard SIPANGGAR
-              </h1>
-              <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Gunakan akun resmi yang terdaftar pada BAPPERIDA Kabupaten Nagekeo untuk mengakses
-                data anggaran dan realisasi keuangan.
+              <p>
+                • <strong className="text-slate-900">Pimpinan BAPPERIDA:</strong> Gunakan akun
+                Google yang telah didaftarkan oleh Admin Keuangan melalui menu{' '}
+                <strong>Pengaturan &rarr; Manajemen Akun</strong> (akses pantau laporan dan
+                realisasi tanpa izin ubah data).
               </p>
-
-              <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
-                <div>
-                  <label
-                    htmlFor="login-username"
-                    className="block text-xs font-semibold text-slate-700"
-                  >
-                    Nama Pengguna (Username)
-                  </label>
-                  <div className="relative mt-1">
-                    <UserRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="login-username"
-                      type="text"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      autoComplete="username"
-                      required
-                      placeholder="Contoh: admin.keuangan atau kepala.bapperida"
-                      className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-4 py-2.5 text-sm text-slate-900 focus:border-[#1565D8] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="login-password"
-                    className="block text-xs font-semibold text-slate-700"
-                  >
-                    Kata Sandi
-                  </label>
-                  <div className="relative mt-1">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="login-password"
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      autoComplete="current-password"
-                      required
-                      placeholder="Masukkan kata sandi akun"
-                      className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-11 py-2.5 text-sm text-slate-900 focus:border-[#1565D8] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                    >
-                      {showPassword ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {lockoutSeconds > 0 && (
-                  <div className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 px-3.5 py-3 text-xs font-semibold text-red-900">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
-                    <span>
-                      Akses login terkunci sementara demi keamanan. Coba lagi dalam{' '}
-                      <span className="tabular-nums underline">{lockoutSeconds} detik</span>.
-                    </span>
-                  </div>
-                )}
-
-                {errorMsg && lockoutSeconds === 0 && (
-                  <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
-                    <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
-                    <span>{errorMsg}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={submitting || lockoutSeconds > 0}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F52B8] px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-[#0A3D8F] disabled:opacity-60 transition-colors"
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  <span>{submitting ? 'Memverifikasi Kredensial...' : 'Masuk ke SIPANGGAR'}</span>
-                </button>
-              </form>
-
-              <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[11px] text-slate-600 leading-relaxed">
-                Akun akses resmi dikelola oleh Administrator Keuangan BAPPERIDA. Untuk masuk sebagai
-                Pimpinan (<code className="font-mono font-semibold text-slate-800">kepala.bapperida</code>),
-                Administrator Keuangan (<code className="font-mono font-semibold text-slate-800">admin.keuangan</code>)
-                harus masuk terlebih dahulu dan menetapkan kata sandi Pimpinan melalui menu{' '}
-                <strong>Pengaturan &rarr; Manajemen Akun</strong>.
-              </div>
             </div>
-          )}
+          </div>
         </section>
       </div>
     </div>

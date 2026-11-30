@@ -140,7 +140,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <button
               type="button"
               onClick={onOpenAccountModal}
-              title="Lihat profil akun dan ubah kata sandi"
+              title="Lihat profil akun dan keamanan sesi"
               className="flex items-center gap-2.5 px-3 py-1.5 transition-colors hover:bg-slate-50"
             >
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#1565D8]">

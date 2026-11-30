@@ -3,29 +3,28 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountModal } from './components/AccountModal';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
 import { DEFAULT_APP_CONFIG, SIDEBAR_MENU_ITEMS } from './config/appConfig';
 import {
-  AuthSessionResponse,
-  clearAuthToken,
-  fetchAuthStatus,
-  fetchBootstrap,
+  AccessDeniedError,
   logoutSession,
-  setUnauthorizedHandler,
+  resolveAuthorizedSession,
+  subscribeAuthState,
 } from './services/authService';
 import { aggregateDashboardData } from './services/calculationService';
 import {
   activateSnapshotApi,
   commitSnapshotApi,
-  createUserApi,
+  createUserInviteApi,
   deleteSnapshotApi,
+  loadWorkspaceBootstrap,
   resetSnapshotsApi,
   saveConfigApi,
   syncSnapshotToExternalBackend,
-  updateUserApi,
+  updateUserInviteApi,
 } from './services/dataService';
 import { DashboardPage } from './pages/DashboardPage';
 import { DataAnggaranPage } from './pages/DataAnggaranPage';
@@ -40,7 +39,6 @@ import { RealisasiKeuanganPage } from './pages/RealisasiKeuanganPage';
 import { RiwayatPembaruanPage } from './pages/RiwayatPembaruanPage';
 import {
   AppConfig,
-  AuthStatusResponse,
   FasePagu,
   ImportHistoryEntry,
   NavPageId,
@@ -54,12 +52,11 @@ import {
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 menit tanpa aktivitas
 
 export default function App() {
-  const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [bootstrapLoading, setBootstrapLoading] = useState(false);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
-  const [envPasscodeConfigured, setEnvPasscodeConfigured] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [history, setHistory] = useState<ImportHistoryEntry[]>([]);
@@ -78,8 +75,9 @@ export default function App() {
   const [selectedProgramKode, setSelectedProgramKode] = useState<string>('ALL');
   const [selectedSumberDana, setSelectedSumberDana] = useState<string>('ALL');
 
+  const popupSignInActiveRef = useRef(false);
+
   const clearSensitiveSessionState = useCallback((notice?: string) => {
-    clearAuthToken();
     setCurrentUser(null);
     setSnapshots([]);
     setHistory([]);
@@ -94,43 +92,16 @@ export default function App() {
     }
   }, []);
 
-  const refreshAuthStatus = useCallback(async () => {
-    try {
-      const status = await fetchAuthStatus();
-      setAuthStatus(status);
-    } catch {
-      setAuthStatus({
-        needsInitialSetup: false,
-        envPasscodeConfigured: false,
-        instansi: DEFAULT_APP_CONFIG.instansi,
-      });
-    } finally {
-      setAuthChecking(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    setUnauthorizedHandler((reason) => {
-      clearSensitiveSessionState(
-        reason || 'Sesi Anda telah berakhir. Silakan masuk kembali.'
-      );
-      void refreshAuthStatus();
-    });
-    void refreshAuthStatus();
-    return () => setUnauthorizedHandler(null);
-  }, [clearSensitiveSessionState, refreshAuthStatus]);
-
-  const loadAuthenticatedWorkspace = useCallback(async () => {
+  const loadAuthenticatedWorkspace = useCallback(async (user: UserAccount) => {
     setBootstrapLoading(true);
     try {
-      const data = await fetchBootstrap();
+      const data = await loadWorkspaceBootstrap(user);
       setCurrentUser(data.user);
       setSnapshots(data.snapshots);
       setHistory(data.history);
       setConfig(data.config);
       setAccounts(data.accounts);
       setSecurityLogs(data.securityLogs);
-      setEnvPasscodeConfigured(data.envPasscodeConfigured);
 
       const yrs = Array.from(new Set(data.snapshots.map((s) => s.tahun))).sort((a, b) => b - a);
       setSelectedYear(yrs[0] ?? data.config.defaultTahun);
@@ -139,22 +110,59 @@ export default function App() {
     }
   }, []);
 
-  const handleAuthenticated = async (session: AuthSessionResponse) => {
+  // Listen to Firebase Auth state changes across reloads and sign-outs
+  useEffect(() => {
+    const unsubscribe = subscribeAuthState((firebaseUser) => {
+      if (popupSignInActiveRef.current) {
+        return;
+      }
+
+      if (!firebaseUser) {
+        clearSensitiveSessionState();
+        setAuthChecking(false);
+        return;
+      }
+
+      void (async () => {
+        try {
+          const user = await resolveAuthorizedSession(firebaseUser);
+          setAuthError(null);
+          setSessionNotice(null);
+          await loadAuthenticatedWorkspace(user);
+        } catch (err) {
+          clearSensitiveSessionState();
+          if (err instanceof AccessDeniedError) {
+            setAuthError(err.message);
+          } else {
+            setAuthError(
+              err instanceof Error
+                ? err.message
+                : 'Gagal memverifikasi otorisasi akun Anda.'
+            );
+          }
+        } finally {
+          setAuthChecking(false);
+        }
+      })();
+    });
+
+    return () => unsubscribe();
+  }, [clearSensitiveSessionState, loadAuthenticatedWorkspace]);
+
+  const handleAuthenticated = async (user: UserAccount) => {
     setSessionNotice(null);
-    setCurrentUser(session.user);
-    setAuthStatus((prev) =>
-      prev ? { ...prev, needsInitialSetup: false } : prev
-    );
-    await loadAuthenticatedWorkspace();
+    setAuthError(null);
+    setCurrentUser(user);
+    await loadAuthenticatedWorkspace(user);
   };
 
   const handleLogout = useCallback(
     async (notice?: string) => {
       await logoutSession();
       clearSensitiveSessionState(notice);
-      await refreshAuthStatus();
+      setAuthError(null);
     },
-    [clearSensitiveSessionState, refreshAuthStatus]
+    [clearSensitiveSessionState]
   );
 
   // Idle auto-logout (30 minutes of inactivity)
@@ -257,10 +265,10 @@ export default function App() {
     }, 60);
   };
 
-  const refreshAdminAuditQuietly = async () => {
-    if (currentUser?.role !== 'ADMIN') return;
+  const refreshAdminAuditQuietly = async (user: UserAccount) => {
+    if (user.role !== 'ADMIN') return;
     try {
-      const boot = await fetchBootstrap();
+      const boot = await loadWorkspaceBootstrap(user);
       setSecurityLogs(boot.securityLogs);
     } catch {
       // Ignore quiet refresh error
@@ -271,12 +279,19 @@ export default function App() {
     newSnapshot: Snapshot,
     historyEntry: ImportHistoryEntry
   ): Promise<{ syncMessage?: string }> => {
-    const res = await commitSnapshotApi(newSnapshot, historyEntry);
+    if (!currentUser) throw new Error('Sesi tidak aktif.');
+    const res = await commitSnapshotApi(
+      newSnapshot,
+      historyEntry,
+      snapshots,
+      history,
+      currentUser
+    );
     setSnapshots(res.snapshots);
     setHistory(res.history);
     setSelectedYear(newSnapshot.tahun);
     setSelectedPeriod('TAHUNAN');
-    void refreshAdminAuditQuietly();
+    void refreshAdminAuditQuietly(currentUser);
 
     if (config.integration.autoSyncOnImport && config.integration.provider !== 'browser-temp') {
       const syncRes = await syncSnapshotToExternalBackend(newSnapshot, config);
@@ -284,26 +299,29 @@ export default function App() {
     }
 
     return {
-      syncMessage: 'Snapshot terbaru berhasil disimpan pada server SIPANGGAR terproteksi.',
+      syncMessage: 'Snapshot terbaru berhasil disimpan pada Cloud Firestore terproteksi.',
     };
   };
 
   const handleActivateSnapshot = async (snapshotId: string) => {
-    const res = await activateSnapshotApi(snapshotId);
+    if (!currentUser) return;
+    const res = await activateSnapshotApi(snapshotId, snapshots, currentUser);
     setSnapshots(res.snapshots);
     const target = res.snapshots.find((s) => s.id === snapshotId);
     if (target) setSelectedYear(target.tahun);
-    void refreshAdminAuditQuietly();
+    void refreshAdminAuditQuietly(currentUser);
   };
 
   const handleDeleteSnapshot = async (snapshotId: string) => {
-    const res = await deleteSnapshotApi(snapshotId);
+    if (!currentUser) return;
+    const res = await deleteSnapshotApi(snapshotId, snapshots, history, currentUser);
     setSnapshots(res.snapshots);
-    void refreshAdminAuditQuietly();
+    void refreshAdminAuditQuietly(currentUser);
   };
 
   const handleResetReference = async () => {
-    const res = await resetSnapshotsApi();
+    if (!currentUser) return;
+    const res = await resetSnapshotsApi(snapshots, currentUser);
     setSnapshots(res.snapshots);
     setHistory(res.history);
     if (res.snapshots[0]) {
@@ -313,38 +331,40 @@ export default function App() {
     setSelectedFasePagu('PERUBAHAN');
     setSelectedProgramKode('ALL');
     setSelectedSumberDana('ALL');
-    void refreshAdminAuditQuietly();
+    void refreshAdminAuditQuietly(currentUser);
   };
 
   const handleSaveConfig = async (next: AppConfig) => {
-    const res = await saveConfigApi(next);
+    if (!currentUser) return;
+    const res = await saveConfigApi(next, currentUser);
     setConfig(res.config);
-    void refreshAdminAuditQuietly();
+    void refreshAdminAuditQuietly(currentUser);
   };
 
   const handleCreateUser = async (payload: {
-    username: string;
+    email: string;
     namaLengkap: string;
     jabatan: string;
     nip?: string;
     role: UserRole;
-    password: string;
   }) => {
-    const res = await createUserApi(payload);
+    if (!currentUser) return;
+    const res = await createUserInviteApi(payload, accounts, currentUser);
     setAccounts(res.accounts);
-    void refreshAdminAuditQuietly();
+    void refreshAdminAuditQuietly(currentUser);
   };
 
   const handleUpdateUser = async (
     userId: string,
-    payload: { aktif?: boolean; newPassword?: string }
+    payload: { aktif?: boolean; role?: UserRole }
   ) => {
-    const res = await updateUserApi(userId, payload);
+    if (!currentUser) return;
+    const res = await updateUserInviteApi(userId, payload, accounts, currentUser);
     setAccounts(res.accounts);
-    void refreshAdminAuditQuietly();
+    void refreshAdminAuditQuietly(currentUser);
   };
 
-  // Loading gate while verifying auth status
+  // Loading gate while verifying Firebase Auth state
   if (authChecking) {
     return (
       <div className="min-h-screen bg-[#EEF3F9] flex flex-col items-center justify-center p-6 text-slate-700">
@@ -360,10 +380,16 @@ export default function App() {
   if (!currentUser) {
     return (
       <LoginPage
-        needsInitialSetup={Boolean(authStatus?.needsInitialSetup)}
-        instansiName={authStatus?.instansi || DEFAULT_APP_CONFIG.instansi}
+        instansiName={DEFAULT_APP_CONFIG.instansi}
         sessionNotice={sessionNotice}
+        authError={authError}
         onAuthenticated={handleAuthenticated}
+        onStartPopupSignIn={() => {
+          popupSignInActiveRef.current = true;
+        }}
+        onEndPopupSignIn={() => {
+          popupSignInActiveRef.current = false;
+        }}
       />
     );
   }
@@ -413,17 +439,12 @@ export default function App() {
           <div className="mx-auto max-w-[1440px]">
             {currentUser.role === 'ADMIN' &&
               activePage !== 'pengaturan' &&
-              accounts.some(
-                (acc) =>
-                  acc.aktif &&
-                  !acc.hasPassword &&
-                  !(envPasscodeConfigured && acc.id === 'usr-admin-01')
-              ) && (
+              !accounts.some((acc) => acc.aktif && acc.role === 'PIMPINAN') && (
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950">
                   <div>
-                    <span className="font-bold">Perhatian Keamanan:</span> Akun Pimpinan (
-                    <code className="font-mono font-semibold">kepala.bapperida</code>) belum
-                    memiliki kata sandi sehingga belum bisa digunakan untuk login.
+                    <span className="font-bold">Info Akses Pimpinan:</span> Belum ada alamat email
+                    Google Pimpinan yang didaftarkan. Tambahkan email Google Kepala BAPPERIDA agar
+                    dapat masuk memantau realisasi secara <em>read-only</em>.
                   </div>
                   <button
                     type="button"
@@ -437,7 +458,7 @@ export default function App() {
                     }}
                     className="rounded-lg bg-amber-800 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-amber-900 whitespace-nowrap"
                   >
-                    Setel Sandi Pimpinan Sekarang &rarr;
+                    Tambah Email Pimpinan Sekarang &rarr;
                   </button>
                 </div>
               )}
@@ -544,7 +565,6 @@ export default function App() {
                 onSaveConfig={handleSaveConfig}
                 accounts={accounts}
                 currentUserId={currentUser.id}
-                envPasscodeConfigured={envPasscodeConfigured}
                 onCreateUser={handleCreateUser}
                 onUpdateUser={handleUpdateUser}
                 securityLogs={securityLogs}
@@ -561,7 +581,7 @@ export default function App() {
             </span>
             <span>
               {config.integration.provider === 'browser-temp'
-                ? 'Sesi Terautentikasi · Penyimpanan Server Terproteksi'
+                ? 'Sesi Terautentikasi · Cloud Firestore Terproteksi'
                 : `Sinkronisasi Eksternal: ${config.integration.provider}`}
             </span>
           </div>
@@ -571,7 +591,6 @@ export default function App() {
       <AccountModal
         open={accountModalOpen}
         currentUser={currentUser}
-        envPasscodeConfigured={envPasscodeConfigured}
         onLogout={() => void handleLogout('Anda telah keluar dari sesi SIPANGGAR.')}
         onClose={() => setAccountModalOpen(false)}
       />

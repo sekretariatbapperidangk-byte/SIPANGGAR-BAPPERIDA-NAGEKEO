@@ -1,27 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React from 'react';
 import {
-  AlertCircle,
-  Check,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  KeyRound,
   LogOut,
+  Mail,
   Shield,
+  ShieldCheck,
   UserCheck,
   X,
 } from 'lucide-react';
-import {
-  ApiError,
-  changeOwnPassword,
-  validatePasswordClientPolicy,
-} from '../services/authService';
 import { UserAccount } from '../types/budget';
 
 interface AccountModalProps {
   open: boolean;
   currentUser: UserAccount;
-  envPasscodeConfigured: boolean;
   onLogout: () => void;
   onClose: () => void;
 }
@@ -29,56 +19,10 @@ interface AccountModalProps {
 export const AccountModal: React.FC<AccountModalProps> = ({
   open,
   currentUser,
-  envPasscodeConfigured,
   onLogout,
   onClose,
 }) => {
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  const policy = useMemo(() => validatePasswordClientPolicy(newPassword), [newPassword]);
-
   if (!open) return null;
-
-  const managedByServerSecret = envPasscodeConfigured && currentUser.id === 'usr-admin-01';
-
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setSuccessMsg(null);
-
-    if (!policy.valid) {
-      setErrorMsg('Kata sandi baru belum memenuhi seluruh kriteria keamanan.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setErrorMsg('Konfirmasi kata sandi baru tidak cocok.');
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const res = await changeOwnPassword(currentPassword, newPassword);
-      setSuccessMsg(res.message);
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setErrorMsg(err.message);
-      } else {
-        setErrorMsg('Gagal memperbarui kata sandi.');
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <div
@@ -133,11 +77,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 </span>
               </div>
               <div className="mt-0.5 text-xs text-slate-600">{currentUser.jabatan}</div>
-              <div className="mt-1.5 text-[11px] text-slate-500 space-y-0.5">
-                <div>
-                  Username: <span className="font-semibold text-slate-700">@{currentUser.username}</span>
-                  {currentUser.nip ? ` · NIP ${currentUser.nip}` : ''}
+              <div className="mt-2 text-[11px] text-slate-600 space-y-1">
+                <div className="flex items-center gap-1.5">
+                  <Mail className="h-3.5 w-3.5 text-[#1565D8] shrink-0" />
+                  <span className="font-semibold text-slate-800 break-all">
+                    {currentUser.email || currentUser.username}
+                  </span>
                 </div>
+                {currentUser.nip && <div>NIP: {currentUser.nip}</div>}
                 {currentUser.lastLoginAt && (
                   <div>
                     Login terakhir:{' '}
@@ -151,118 +98,26 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </div>
           </div>
 
-          {/* Change Password Section */}
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <KeyRound className="h-4 w-4 text-[#1565D8]" />
-              <span>Ubah Kata Sandi Akun</span>
+          {/* Google Account Security Notice */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              <span>Perlindungan Akun Google &amp; Hak Akses RBAC</span>
             </div>
-
-            {managedByServerSecret ? (
-              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed">
-                Kata sandi akun Administrator utama saat ini dikendalikan oleh variabel
-                lingkungan <code className="font-mono font-semibold">SIPANGGAR_ADMIN_PASSCODE</code>{' '}
-                pada Secrets server. Pembaruan sandi dilakukan melalui panel Secrets server.
-              </div>
-            ) : (
-              <form onSubmit={handleChangePassword} className="mt-3 space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Kata Sandi Saat Ini
-                  </label>
-                  <div className="relative mt-1">
-                    <input
-                      type={showCurrent ? 'text' : 'password'}
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      autoComplete="current-password"
-                      required
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-9 text-xs text-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowCurrent((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                    >
-                      {showCurrent ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Kata Sandi Baru
-                  </label>
-                  <div className="relative mt-1">
-                    <input
-                      type={showNew ? 'text' : 'password'}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      autoComplete="new-password"
-                      required
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-9 text-xs text-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNew((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                    >
-                      {showNew ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-50 p-2.5">
-                  {policy.checks.map((c) => (
-                    <div
-                      key={c.id}
-                      className={`flex items-center gap-1 text-[11px] ${
-                        c.passed ? 'text-emerald-700 font-medium' : 'text-slate-500'
-                      }`}
-                    >
-                      <Check className="h-3 w-3 shrink-0" />
-                      <span>{c.label}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Ulangi Kata Sandi Baru
-                  </label>
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    autoComplete="new-password"
-                    required
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900"
-                  />
-                </div>
-
-                {errorMsg && (
-                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-600 mt-0.5" />
-                    <span>{errorMsg}</span>
-                  </div>
-                )}
-
-                {successMsg && (
-                  <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 mt-0.5" />
-                    <span>{successMsg}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="w-full rounded-lg bg-[#0F1E36] px-4 py-2 text-xs font-bold text-white hover:bg-[#172B4D] disabled:opacity-60"
-                >
-                  {saving ? 'Menyimpan...' : 'Perbarui Kata Sandi'}
-                </button>
-              </form>
-            )}
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Otentikasi SIPANGGAR terintegrasi langsung dengan akun Google terverifikasi. Untuk
+              mengubah kata sandi atau mengaktifkan Verifikasi 2 Langkah (2FA), kelola melalui
+              pengaturan keamanan Akun Google Anda.
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Hak akses Anda saat ini:{' '}
+              <strong className="text-slate-700">
+                {currentUser.role === 'ADMIN'
+                  ? 'Administrator Keuangan (akses penuh kelola data, impor Excel, dan pengguna)'
+                  : 'Pimpinan (pantau realisasi anggaran dan ekspor laporan, tanpa izin ubah data)'}
+              </strong>
+              .
+            </p>
           </div>
 
           <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-4">

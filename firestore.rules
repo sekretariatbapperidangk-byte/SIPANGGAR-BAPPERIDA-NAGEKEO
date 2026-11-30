@@ -1,0 +1,407 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Pillar 3: Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail()
+        && request.auth.token.email == 'sekretariatbapperidangk@gmail.com';
+    }
+
+    function memberPath(uid) {
+      return /databases/$(database)/documents/members/$(uid);
+    }
+
+    function invitePath(inviteId) {
+      return /databases/$(database)/documents/invites/$(inviteId);
+    }
+
+    function isAuthorizedMember() {
+      return isBootstrappedAdmin() || (
+        isVerifiedEmail()
+        && exists(memberPath(request.auth.uid))
+        && get(memberPath(request.auth.uid)).data.aktif == true
+        && isValidId(get(memberPath(request.auth.uid)).data.inviteId)
+        && exists(invitePath(get(memberPath(request.auth.uid)).data.inviteId))
+        && get(invitePath(get(memberPath(request.auth.uid)).data.inviteId)).data.aktif == true
+        && get(invitePath(get(memberPath(request.auth.uid)).data.inviteId)).data.email == request.auth.token.email
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isAuthorizedMember()
+        && get(memberPath(request.auth.uid)).data.role == 'ADMIN'
+        && get(invitePath(get(memberPath(request.auth.uid)).data.inviteId)).data.role == 'ADMIN'
+      );
+    }
+
+    // --- Pillar 2: Entity Validation Blueprints ---
+    function isValidInvite(data) {
+      return data.keys().hasAll([
+          'id', 'email', 'namaLengkap', 'jabatan', 'role', 'aktif', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'email', 'namaLengkap', 'jabatan', 'nip', 'role', 'aktif', 'boundUid', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.namaLengkap is string && data.namaLengkap.size() >= 2 && data.namaLengkap.size() <= 160
+        && data.jabatan is string && data.jabatan.size() >= 2 && data.jabatan.size() <= 160
+        && (!('nip' in data) || (data.nip is string && data.nip.size() <= 40))
+        && data.role in ['ADMIN', 'PIMPINAN']
+        && data.aktif is bool
+        && (!('boundUid' in data) || (data.boundUid is string && data.boundUid.size() <= 128))
+        && data.createdByUid is string && data.createdByUid.size() >= 4 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'inviteId', 'namaLengkap', 'jabatan', 'role', 'aktif', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'inviteId', 'namaLengkap', 'jabatan', 'nip', 'role', 'aktif', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && isValidId(data.inviteId)
+        && data.namaLengkap is string && data.namaLengkap.size() >= 2 && data.namaLengkap.size() <= 160
+        && data.jabatan is string && data.jabatan.size() >= 2 && data.jabatan.size() <= 160
+        && (!('nip' in data) || (data.nip is string && data.nip.size() <= 40))
+        && data.role in ['ADMIN', 'PIMPINAN']
+        && data.aktif is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSnapshot(data) {
+      return data.keys().hasAll([
+          'id', 'tahun', 'periodeLabel', 'isCumulative', 'isActive', 'fileName', 'sheetName',
+          'uploadedAt', 'uploadedBy', 'records', 'totalPagu', 'totalRealisasi', 'totalSisa',
+          'persentaseRealisasi', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'tahun', 'periodeLabel', 'bulanSnapshot', 'triwulan', 'isCumulative', 'isActive',
+          'isReferenceSeed', 'fileName', 'sheetName', 'uploadedAt', 'uploadedBy', 'records',
+          'totalPagu', 'totalRealisasi', 'totalSisa', 'persentaseRealisasi', 'catatan',
+          'updatedByUid', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.tahun is int && data.tahun >= 2020 && data.tahun <= 2040
+        && data.periodeLabel is string && data.periodeLabel.size() >= 1 && data.periodeLabel.size() <= 120
+        && (!('bulanSnapshot' in data) || (data.bulanSnapshot is int && data.bulanSnapshot >= 1 && data.bulanSnapshot <= 12))
+        && (!('triwulan' in data) || (data.triwulan is string && data.triwulan in ['TW1', 'TW2', 'TW3', 'TW4']))
+        && data.isCumulative is bool
+        && data.isActive is bool
+        && (!('isReferenceSeed' in data) || data.isReferenceSeed is bool)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.sheetName is string && data.sheetName.size() >= 1 && data.sheetName.size() <= 120
+        && data.uploadedAt is string && data.uploadedAt.size() >= 4 && data.uploadedAt.size() <= 64
+        && data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 160
+        && data.records is list && data.records.size() <= 3500
+        && (
+          data.records.size() == 0
+          || (
+            data.records[0] is map
+            && data.records[0].keys().hasAll(['compositeKey', 'tahun', 'kodeRekening', 'uraian', 'paguPerubahan', 'totalRealisasi'])
+          )
+        )
+        && data.totalPagu is number
+        && data.totalRealisasi is number
+        && data.totalSisa is number
+        && data.persentaseRealisasi is number
+        && (!('catatan' in data) || (data.catatan is string && data.catatan.size() <= 500))
+        && data.updatedByUid is string && data.updatedByUid.size() >= 4 && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidThresholdsMap(t) {
+      return t is map
+        && t.keys().hasAll(['rendahMaxPercent'])
+        && t.keys().hasOnly(['rendahMaxPercent', 'targetSerapanPercent'])
+        && t.rendahMaxPercent is number && t.rendahMaxPercent >= 5 && t.rendahMaxPercent <= 95
+        && (!('targetSerapanPercent' in t) || (t.targetSerapanPercent is number && t.targetSerapanPercent >= 10 && t.targetSerapanPercent <= 100));
+    }
+
+    function isValidIntegrationMap(i) {
+      return i is map
+        && i.keys().hasAll(['provider', 'endpointUrl', 'spreadsheetId', 'sheetName', 'autoSyncOnImport'])
+        && i.keys().hasOnly(['provider', 'endpointUrl', 'spreadsheetId', 'sheetName', 'autoSyncOnImport', 'lastSyncAt', 'lastSyncMessage'])
+        && i.provider in ['browser-temp', 'gas-webhook', 'rest-api']
+        && i.endpointUrl is string && i.endpointUrl.size() <= 500
+        && i.spreadsheetId is string && i.spreadsheetId.size() <= 160
+        && i.sheetName is string && i.sheetName.size() <= 120
+        && i.autoSyncOnImport is bool
+        && (!('lastSyncAt' in i) || (i.lastSyncAt is string && i.lastSyncAt.size() <= 64))
+        && (!('lastSyncMessage' in i) || (i.lastSyncMessage is string && i.lastSyncMessage.size() <= 300));
+    }
+
+    function isValidWorkspaceConfig(data) {
+      return data.keys().hasAll(['docType', 'config', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['docType', 'config', 'updatedByUid', 'updatedAt'])
+        && data.docType == 'config'
+        && data.config is map
+        && data.config.keys().hasAll([
+          'instansi', 'namaAplikasi', 'kepanjanganAplikasi', 'kabupaten', 'defaultTahun',
+          'thresholds', 'integration', 'penandatanganNama', 'penandatanganNip', 'penandatanganJabatan'
+        ])
+        && data.config.keys().hasOnly([
+          'instansi', 'namaAplikasi', 'kepanjanganAplikasi', 'kabupaten', 'defaultTahun',
+          'thresholds', 'integration', 'penandatanganNama', 'penandatanganNip', 'penandatanganJabatan'
+        ])
+        && data.config.instansi is string && data.config.instansi.size() <= 160
+        && data.config.namaAplikasi is string && data.config.namaAplikasi.size() <= 80
+        && data.config.kepanjanganAplikasi is string && data.config.kepanjanganAplikasi.size() <= 160
+        && data.config.kabupaten is string && data.config.kabupaten.size() <= 120
+        && data.config.defaultTahun is int && data.config.defaultTahun >= 2020 && data.config.defaultTahun <= 2040
+        && isValidThresholdsMap(data.config.thresholds)
+        && isValidIntegrationMap(data.config.integration)
+        && data.config.penandatanganNama is string && data.config.penandatanganNama.size() <= 160
+        && data.config.penandatanganNip is string && data.config.penandatanganNip.size() <= 40
+        && data.config.penandatanganJabatan is string && data.config.penandatanganJabatan.size() <= 160
+        && data.updatedByUid is string && data.updatedByUid.size() >= 4 && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceCatalog(data) {
+      return data.keys().hasAll(['docType', 'snapshotIds', 'history', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['docType', 'snapshotIds', 'history', 'updatedByUid', 'updatedAt'])
+        && data.docType == 'catalog'
+        && data.snapshotIds is list && data.snapshotIds.size() <= 100
+        && (data.snapshotIds.size() == 0 || data.snapshotIds[0] is string)
+        && data.history is list && data.history.size() <= 200
+        && (
+          data.history.size() == 0
+          || (data.history[0] is map && data.history[0].keys().hasAll(['id', 'snapshotId', 'tahun', 'status']))
+        )
+        && data.updatedByUid is string && data.updatedByUid.size() >= 4 && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceUsersIndex(data) {
+      return data.keys().hasAll(['docType', 'accounts', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['docType', 'accounts', 'updatedByUid', 'updatedAt'])
+        && data.docType == 'usersIndex'
+        && data.accounts is list && data.accounts.size() <= 100
+        && (
+          data.accounts.size() == 0
+          || (data.accounts[0] is map && data.accounts[0].keys().hasAll(['id', 'email', 'namaLengkap', 'role', 'aktif']))
+        )
+        && data.updatedByUid is string && data.updatedByUid.size() >= 4 && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceAuditFeed(data) {
+      return data.keys().hasAll(['docType', 'events', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['docType', 'events', 'updatedByUid', 'updatedAt'])
+        && data.docType == 'auditFeed'
+        && data.events is list && data.events.size() <= 150
+        && (
+          data.events.size() == 0
+          || (data.events[0] is map && data.events[0].keys().hasAll(['id', 'timestamp', 'eventType', 'status', 'detail']))
+        )
+        && data.updatedByUid is string && data.updatedByUid.size() >= 4 && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLoginLog(data) {
+      return data.keys().hasAll(['id', 'uid', 'email', 'eventType', 'status', 'detail', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'email', 'eventType', 'status', 'detail', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 40
+        && data.status in ['BERHASIL', 'DITOLAK']
+        && data.detail is string && data.detail.size() >= 2 && data.detail.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules (Pillar 10 evaluation order: Auth -> Static Validation -> Relational Lookup) ---
+
+    match /invites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        (isVerifiedEmail() && existing().email == request.auth.token.email) || isAdmin()
+      );
+      // Zero get()/exists() inside allow list (Pillar 8 Cost-Optimization Clause)
+      allow list: if isBootstrappedAdmin() || (
+        isVerifiedEmail() && existing().email == request.auth.token.email
+      );
+      allow create: if isVerifiedEmail()
+        && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && incoming().id == inviteId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedEmail()
+        && isValidId(inviteId)
+        && isValidInvite(incoming())
+        && incoming().id == existing().id
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'namaLengkap', 'jabatan', 'nip', 'role', 'aktif', 'boundUid', 'updatedAt'
+            ])
+          ) || (
+            existing().email == request.auth.token.email
+            && existing().aktif == true
+            && (!('boundUid' in existing()) || existing().boundUid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['boundUid', 'updatedAt'])
+            && incoming().boundUid == request.auth.uid
+          )
+        );
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
+    match /members/{userId} {
+      allow get: if isValidId(userId) && (
+        (isVerifiedEmail() && userId == request.auth.uid) || isAdmin()
+      );
+      allow list: if false;
+      allow create: if isVerifiedEmail()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidMember(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().aktif == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isBootstrappedAdmin() || (
+            exists(invitePath(incoming().inviteId))
+            && get(invitePath(incoming().inviteId)).data.email == request.auth.token.email
+            && get(invitePath(incoming().inviteId)).data.aktif == true
+            && incoming().role == get(invitePath(incoming().inviteId)).data.role
+          )
+        );
+      allow update: if isVerifiedEmail()
+        && isValidId(userId)
+        && isValidMember(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().inviteId == existing().inviteId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'namaLengkap', 'jabatan', 'nip', 'role', 'aktif', 'updatedAt'
+            ])
+          ) || (
+            userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /workspace/{docId} {
+      allow get: if isValidId(docId) && (
+        (docId in ['config', 'catalog'] && isAuthorizedMember())
+        || (docId in ['usersIndex', 'auditFeed'] && isAdmin())
+      );
+      allow list: if false;
+      allow create: if isVerifiedEmail()
+        && isValidId(docId)
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          (docId == 'config' && isValidWorkspaceConfig(incoming()))
+          || (docId == 'catalog' && isValidWorkspaceCatalog(incoming()))
+          || (docId == 'usersIndex' && isValidWorkspaceUsersIndex(incoming()))
+          || (docId == 'auditFeed' && isValidWorkspaceAuditFeed(incoming()))
+        )
+        && isAdmin();
+      allow update: if isVerifiedEmail()
+        && isValidId(docId)
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          (docId == 'config' && isValidWorkspaceConfig(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['config', 'updatedByUid', 'updatedAt']))
+          || (docId == 'catalog' && isValidWorkspaceCatalog(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['snapshotIds', 'history', 'updatedByUid', 'updatedAt']))
+          || (docId == 'usersIndex' && isValidWorkspaceUsersIndex(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['accounts', 'updatedByUid', 'updatedAt']))
+          || (docId == 'auditFeed' && isValidWorkspaceAuditFeed(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['events', 'updatedByUid', 'updatedAt']))
+        )
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /snapshots/{snapshotId} {
+      allow get: if isValidId(snapshotId) && isAuthorizedMember();
+      allow list: if false;
+      allow create: if isVerifiedEmail()
+        && isValidId(snapshotId)
+        && isValidSnapshot(incoming())
+        && incoming().id == snapshotId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedEmail()
+        && isValidId(snapshotId)
+        && isValidSnapshot(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'isActive', 'periodeLabel', 'catatan', 'records', 'totalPagu', 'totalRealisasi',
+          'totalSisa', 'persentaseRealisasi', 'updatedByUid', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isValidId(snapshotId)
+        && (!('isReferenceSeed' in existing()) || existing().isReferenceSeed == false)
+        && isAdmin();
+    }
+
+    match /loginLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      // Zero get()/exists() inside allow list (Pillar 8 Cost-Optimization Clause)
+      allow list: if isBootstrappedAdmin();
+      allow create: if isVerifiedEmail()
+        && isValidId(logId)
+        && isValidLoginLog(incoming())
+        && incoming().id == logId
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && isAuthorizedMember();
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "Invite": {
+      "title": "Authorized User Invite",
+      "description": "Allowlist of authorized BAPPERIDA Google accounts managed by Administrator Keuangan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 160 },
+        "namaLengkap": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "jabatan": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "nip": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["ADMIN", "PIMPINAN"] },
+        "aktif": { "type": "boolean" },
+        "boundUid": { "type": "string", "maxLength": 128 },
+        "createdByUid": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "namaLengkap", "jabatan", "role", "aktif", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Member": {
+      "title": "Authenticated Member Binding",
+      "description": "Binds an authenticated Firebase UID to a verified institutional invite and RBAC role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 160 },
+        "inviteId": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "namaLengkap": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "jabatan": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "nip": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["ADMIN", "PIMPINAN"] },
+        "aktif": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "inviteId", "namaLengkap", "jabatan", "role", "aktif", "createdAt", "updatedAt"]
+    },
+    "Snapshot": {
+      "title": "Budget Realization Snapshot",
+      "description": "Parsed Excel financial monitoring snapshot containing budget and SPJ realization records.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tahun": { "type": "number" },
+        "periodeLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "triwulan": { "type": "string", "maxLength": 10 },
+        "isCumulative": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "isReferenceSeed": { "type": "boolean" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sheetName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "uploadedAt": { "type": "string", "maxLength": 64 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "records": { "type": "array" },
+        "totalPagu": { "type": "number" },
+        "totalRealisasi": { "type": "number" },
+        "totalSisa": { "type": "number" },
+        "persentaseRealisasi": { "type": "number" },
+        "catatan": { "type": "string", "maxLength": 500 },
+        "updatedByUid": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "tahun",
+        "periodeLabel",
+        "isCumulative",
+        "isActive",
+        "fileName",
+        "sheetName",
+        "uploadedAt",
+        "uploadedBy",
+        "records",
+        "totalPagu",
+        "totalRealisasi",
+        "totalSisa",
+        "persentaseRealisasi",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceDoc": {
+      "title": "Workspace Document",
+      "description": "Well-known singleton workspace documents (config, catalog, usersIndex, auditFeed).",
+      "type": "object",
+      "properties": {
+        "docType": { "type": "string", "enum": ["config", "catalog", "usersIndex", "auditFeed"] },
+        "updatedByUid": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docType", "updatedByUid", "updatedAt"]
+    },
+    "LoginLog": {
+      "title": "Access Audit Log Entry",
+      "description": "Timestamped user sign-in or access audit event created by an authenticated member.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 160 },
+        "eventType": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["BERHASIL", "DITOLAK"] },
+        "detail": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "email", "eventType", "status", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Authorized user email allowlist managed by Admin."
+    },
+    "/members/{userId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Authenticated user UID-to-role bindings verified against invites."
+    },
+    "/workspace/{docId}": {
+      "schema": { "$ref": "#/entities/WorkspaceDoc" },
+      "description": "Singleton workspace documents: config, catalog, usersIndex, and auditFeed."
+    },
+    "/snapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/Snapshot" },
+      "description": "Individual budget and SPJ realization Excel snapshots."
+    },
+    "/loginLogs/{logId}": {
+      "schema": { "$ref": "#/entities/LoginLog" },
+      "description": "Immutable login and session audit events."
+    }
+  }
+}
