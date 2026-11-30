@@ -32,7 +32,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const displayedError = localError || authError || null;
+  const formatReadableError = (raw: string | null): string | null => {
+    if (!raw) return null;
+    if (raw.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(raw) as {
+          error?: string;
+          operationType?: string;
+          path?: string;
+        };
+        if (parsed.error) {
+          return `Gagal mengakses layanan data (${parsed.operationType || 'read'}: ${
+            parsed.path || 'firestore'
+          }): ${parsed.error}`;
+        }
+      } catch {
+        // Keep raw message if JSON parsing fails
+      }
+    }
+    return raw;
+  };
+
+  const displayedError = formatReadableError(localError || authError || null);
 
   const handleGoogleLogin = async () => {
     setLocalError(null);
@@ -113,8 +134,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         </aside>
 
         {/* Right: Google Sign-In Authentication */}
-        <section className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-center">
-          <div>
+        <section className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-center min-w-0">
+          <div className="min-w-0">
             <div className="inline-flex items-center gap-2 rounded-lg bg-slate-100 border border-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
               <Lock className="h-3.5 w-3.5 text-[#1565D8]" />
               <span>Otentikasi Resmi Pengguna</span>
@@ -129,16 +150,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </p>
 
             {sessionNotice && (
-              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 break-words">
                 <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
-                <span>{sessionNotice}</span>
+                <span className="min-w-0 break-words">{sessionNotice}</span>
               </div>
             )}
 
             {displayedError && (
-              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 leading-relaxed">
+              <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 leading-relaxed break-words">
                 <AlertCircle className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
-                <span>{displayedError}</span>
+                <span className="min-w-0 break-words">{displayedError}</span>
               </div>
             )}
 

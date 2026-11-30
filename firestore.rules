@@ -249,8 +249,9 @@ service cloud.firestore {
     // --- Collection Rules (Pillar 10 evaluation order: Auth -> Static Validation -> Relational Lookup) ---
 
     match /invites/{inviteId} {
+      // Null-safe resource check so non-existent doc lookups by Admin do not fail on existing().email
       allow get: if isValidId(inviteId) && (
-        (isVerifiedEmail() && existing().email == request.auth.token.email) || isAdmin()
+        isAdmin() || (isVerifiedEmail() && resource != null && existing().email == request.auth.token.email)
       );
       // Zero get()/exists() inside allow list (Pillar 8 Cost-Optimization Clause)
       allow list: if isBootstrappedAdmin() || (
@@ -385,8 +386,9 @@ service cloud.firestore {
         ])
         && isAdmin();
       allow delete: if isValidId(snapshotId)
-        && (!('isReferenceSeed' in existing()) || existing().isReferenceSeed == false)
-        && isAdmin();
+        && isAdmin()
+        && resource != null
+        && (!('isReferenceSeed' in existing()) || existing().isReferenceSeed == false);
     }
 
     match /loginLogs/{logId} {
